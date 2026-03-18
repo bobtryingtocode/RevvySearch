@@ -12,6 +12,7 @@ import {
   agentWakeupRequests,
   heartbeatRunEvents,
   heartbeatRuns,
+  issueComments,
   issues,
   projects,
   projectWorkspaces,
@@ -566,6 +567,40 @@ function enrichWakeContextSnapshot(input: {
   };
 }
 
+/**
+ * Enrich context snapshot with issue description and comment body from the
+ * database.  This closes silent-context-loss bugs #848 and #799 where task-
+ * triggered and comment-triggered wakes only passed IDs without the actual
+ * text content agents need to act on.
+ */
+async function enrichContextWithDbContent(
+  dbRef: Db,
+  contextSnapshot: Record<string, unknown>,
+  issueId: string | null,
+  commentId: string | null,
+) {
+  if (issueId && !readNonEmptyString(contextSnapshot["issueDescription"])) {
+    const row = await dbRef
+      .select({ description: issues.description })
+      .from(issues)
+      .where(eq(issues.id, issueId))
+      .then((rows: { description: string | null }[]) => rows[0] ?? null);
+    if (row?.description) {
+      contextSnapshot.issueDescription = row.description;
+    }
+  }
+  if (commentId && !readNonEmptyString(contextSnapshot["commentBody"])) {
+    const row = await dbRef
+      .select({ body: issueComments.body })
+      .from(issueComments)
+      .where(eq(issueComments.id, commentId))
+      .then((rows: { body: string | null }[]) => rows[0] ?? null);
+    if (row?.body) {
+      contextSnapshot.commentBody = row.body;
+    }
+  }
+}
+
 function mergeCoalescedContextSnapshot(
   existingRaw: unknown,
   incoming: Record<string, unknown>,
@@ -1115,9 +1150,29 @@ export function heartbeatService(db: Db) {
       }
     }
 
-    const cwd = resolveDefaultAgentWorkspaceDir(agent.id);
-    await fs.mkdir(cwd, { recursive: true });
+    const agentConfig = parseObject(agent.adapterConfig);
+    const agentConfigCwd = readNonEmptyString(agentConfig.cwd);
+    // Prefer adapterConfig.cwd if set and exists, otherwise use default agent workspace
     const warnings: string[] = [];
+    let cwd: string;
+    if (agentConfigCwd) {
+      const agentConfigCwdExists = await fs
+        .stat(agentConfigCwd)
+        .then((stats) => stats.isDirectory())
+        .catch(() => false);
+      if (agentConfigCwdExists) {
+        cwd = agentConfigCwd;
+      } else {
+        cwd = resolveDefaultAgentWorkspaceDir(agent.id);
+        await fs.mkdir(cwd, { recursive: true });
+        warnings.push(
+          `Configured adapter workspace "${agentConfigCwd}" is not available. Using fallback workspace "${cwd}" for this run.`,
+        );
+      }
+    } else {
+      cwd = resolveDefaultAgentWorkspaceDir(agent.id);
+      await fs.mkdir(cwd, { recursive: true });
+    }
     if (sessionCwd) {
       warnings.push(
         `Saved session workspace "${sessionCwd}" is not available. Using fallback workspace "${cwd}" for this run.`,
@@ -1125,10 +1180,6 @@ export function heartbeatService(db: Db) {
     } else if (resolvedProjectId) {
       warnings.push(
         `No project workspace directory is currently available for this issue. Using fallback workspace "${cwd}" for this run.`,
-      );
-    } else {
-      warnings.push(
-        `No project or prior session workspace was available. Using fallback workspace "${cwd}" for this run.`,
       );
     }
     return {
@@ -1480,7 +1531,13 @@ export function heartbeatService(db: Db) {
         });
         await releaseIssueExecutionAndPromote(updatedRun);
       }
-      await finalizeAgentStatus(run.agentId, "failed");
+      // Use "cancelled" outcome so the agent recovers to "idle" instead of
+      // "error" — process_lost is an infrastructure event, not an agent fault.
+      // Note: this means the live-event `agent.status` payload will carry
+      // outcome:"cancelled" even though the run record stores status:"failed" /
+      // errorCode:"process_lost". Consumers that need the accurate failure signal
+      // should read the run record; the live event signals agent availability.
+      await finalizeAgentStatus(run.agentId, "cancelled");
       await startNextQueuedRunForAgent(run.agentId);
       runningProcesses.delete(run.id);
       reaped.push(run.id);
@@ -1973,6 +2030,7 @@ export function heartbeatService(db: Db) {
           startedAt,
           sessionIdBefore: runtimeForAdapter.sessionDisplayId ?? runtimeForAdapter.sessionId,
           contextSnapshot: context,
+          promptChars: JSON.stringify(context).length,
           updatedAt: new Date(),
         })
         .where(eq(heartbeatRuns.id, run.id))
@@ -2217,7 +2275,13 @@ export function heartbeatService(db: Db) {
       } else if (adapterResult.timedOut) {
         outcome = "timed_out";
       } else if ((adapterResult.exitCode ?? 0) === 0 && !adapterResult.errorMessage) {
-        outcome = "succeeded";
+        // Validate that the run actually produced output (#1117, #849).
+        // A run with exit code 0 but empty/missing resultJson is suspicious —
+        // mark as failed to surface silent failures instead of hiding them.
+        const hasOutput =
+          adapterResult.resultJson != null &&
+          Object.keys(adapterResult.resultJson).length > 0;
+        outcome = hasOutput ? "succeeded" : "failed";
       } else {
         outcome = "failed";
       }
@@ -2288,6 +2352,9 @@ export function heartbeatService(db: Db) {
         logBytes: logSummary?.bytes,
         logSha256: logSummary?.sha256,
         logCompressed: logSummary?.compressed ?? false,
+        sessionReused: !!previousSessionParams,
+        taskSessionReused: !!taskSessionForRun,
+        normalizedInputTokens: normalizedUsage?.inputTokens ?? null,
       });
 
       await setWakeupStatus(run.wakeupRequestId, outcome === "succeeded" ? "completed" : status, {
@@ -2515,6 +2582,8 @@ export function heartbeatService(db: Db) {
 
         const {
           contextSnapshot: promotedContextSnapshot,
+          issueIdFromPayload: promotedIssueId,
+          wakeCommentId: promotedCommentId,
           taskKey: promotedTaskKey,
         } = enrichWakeContextSnapshot({
           contextSnapshot: promotedContextSeed,
@@ -2523,6 +2592,7 @@ export function heartbeatService(db: Db) {
           triggerDetail: promotedTriggerDetail,
           payload: promotedPayload,
         });
+        await enrichContextWithDbContent(db, promotedContextSnapshot, promotedIssueId ?? null, promotedCommentId ?? null);
 
         const sessionBefore = await resolveSessionBeforeForWakeup(deferredAgent, promotedTaskKey);
         const now = new Date();
@@ -2603,6 +2673,7 @@ export function heartbeatService(db: Db) {
       triggerDetail,
       payload,
     });
+    await enrichContextWithDbContent(db, enrichedContextSnapshot, issueIdFromPayload ?? null, wakeCommentId ?? null);
     const issueId = readNonEmptyString(enrichedContextSnapshot.issueId) ?? issueIdFromPayload;
 
     const agent = await getAgent(agentId);
