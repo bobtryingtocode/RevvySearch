@@ -226,7 +226,7 @@ interface ParsedIssueAssigneeAdapterOverrides {
 
 export type ResolvedWorkspaceForRun = {
   cwd: string;
-  source: "project_primary" | "task_session" | "agent_home";
+  source: "project_primary" | "task_session" | "agent_config" | "agent_home";
   projectId: string | null;
   workspaceId: string | null;
   repoUrl: string | null;
@@ -1122,10 +1122,36 @@ export function heartbeatService(db: Db) {
       }
     }
 
+    // Fix #952: use agent's own adapterConfig.cwd (valid git repo) before falling back to
+    // the empty default workspace dir, which is not a git repo and crashes worktree agents.
+    const agentConfigCwd = readNonEmptyString(parseObject(agent.adapterConfig).cwd);
+    if (agentConfigCwd) {
+      const agentConfigCwdExists = await fs
+        .stat(agentConfigCwd)
+        .then((s) => s.isDirectory())
+        .catch(() => false);
+      if (agentConfigCwdExists) {
+        return {
+          cwd: agentConfigCwd,
+          source: "agent_config" as const,
+          projectId: resolvedProjectId,
+          workspaceId: null,
+          repoUrl: null,
+          repoRef: null,
+          workspaceHints,
+          warnings: [],
+        };
+      }
+    }
+
     const cwd = resolveDefaultAgentWorkspaceDir(agent.id);
     await fs.mkdir(cwd, { recursive: true });
     const warnings: string[] = [];
-    if (sessionCwd) {
+    if (agentConfigCwd) {
+      warnings.push(
+        `Configured agent workspace path "${agentConfigCwd}" is not available. Using fallback workspace "${cwd}" for this run.`,
+      );
+    } else if (sessionCwd) {
       warnings.push(
         `Saved session workspace "${sessionCwd}" is not available. Using fallback workspace "${cwd}" for this run.`,
       );
