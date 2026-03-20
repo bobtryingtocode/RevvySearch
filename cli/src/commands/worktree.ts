@@ -665,15 +665,16 @@ async function runWorktreeInit(opts: WorktreeInitOptions): Promise<void> {
   const serverPort = await findAvailablePort(preferredServerPort);
   const preferredDbPort = opts.dbPort ?? ((sourceConfig?.database.embeddedPostgresPort ?? 54329) + 1);
   const databasePort = await findAvailablePort(preferredDbPort, new Set([serverPort]));
+  const sourceEnvEntries = readPaperclipEnvEntries(resolvePaperclipEnvFile(sourceConfigPath));
   const targetConfig = buildWorktreeConfig({
     sourceConfig,
+    sourceEnvEntries,
     paths,
     serverPort,
     databasePort,
   });
 
   writeConfig(targetConfig, paths.configPath);
-  const sourceEnvEntries = readPaperclipEnvEntries(resolvePaperclipEnvFile(sourceConfigPath));
   const existingAgentJwtSecret =
     nonEmpty(sourceEnvEntries.PAPERCLIP_AGENT_JWT_SECRET) ??
     nonEmpty(process.env.PAPERCLIP_AGENT_JWT_SECRET);
