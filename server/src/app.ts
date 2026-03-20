@@ -29,6 +29,12 @@ import { assetRoutes } from "./routes/assets.js";
 import { accessRoutes } from "./routes/access.js";
 import { pluginRoutes } from "./routes/plugins.js";
 import { pluginUiStaticRoutes } from "./routes/plugin-ui-static.js";
+import { salesAccountRoutes } from "./routes/sales-accounts.js";
+import { salesProspectRoutes } from "./routes/sales-prospects.js";
+import { salesOpportunityRoutes } from "./routes/sales-opportunities.js";
+import { salesDashboardRoutes } from "./routes/sales-dashboard.js";
+import { salesAgentRoutes } from "./routes/sales-agents.js";
+import { mcpConnectorRoutes } from "./routes/mcp-connectors.js";
 import { applyUiBranding } from "./ui-branding.js";
 import { logger } from "./middleware/logger.js";
 import { DEFAULT_LOCAL_PLUGIN_DIR, pluginLoader } from "./services/plugin-loader.js";
@@ -151,6 +157,13 @@ export async function createApp(
   api.use(dashboardRoutes(db));
   api.use(sidebarBadgeRoutes(db));
   api.use(instanceSettingsRoutes(db));
+  // Sales Intelligence routes
+  api.use(salesAccountRoutes(db));
+  api.use(salesProspectRoutes(db));
+  api.use(salesOpportunityRoutes(db));
+  api.use(salesDashboardRoutes(db));
+  api.use(salesAgentRoutes(db));
+  api.use(mcpConnectorRoutes(db));
   const hostServicesDisposers = new Map<string, () => void>();
   const workerManager = createPluginWorkerManager();
   const pluginRegistry = pluginRegistryService(db);

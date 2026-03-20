@@ -39,6 +39,11 @@ import { AuthPage } from "./pages/Auth";
 import { BoardClaimPage } from "./pages/BoardClaim";
 import { InviteLandingPage } from "./pages/InviteLanding";
 import { NotFoundPage } from "./pages/NotFound";
+import { SalesDashboard } from "./pages/SalesDashboard";
+import { SalesAccounts } from "./pages/SalesAccounts";
+import { SalesProspects } from "./pages/SalesProspects";
+import { SalesOpportunities } from "./pages/SalesOpportunities";
+import { SalesConnectors } from "./pages/SalesConnectors";
 import { queryKeys } from "./lib/queryKeys";
 import { useCompany } from "./context/CompanyContext";
 import { useDialog } from "./context/DialogContext";
@@ -157,6 +162,11 @@ function boardRoutes() {
       <Route path="approvals/pending" element={<Approvals />} />
       <Route path="approvals/all" element={<Approvals />} />
       <Route path="approvals/:approvalId" element={<ApprovalDetail />} />
+      <Route path="sales" element={<SalesDashboard />} />
+      <Route path="sales/accounts" element={<SalesAccounts />} />
+      <Route path="sales/prospects" element={<SalesProspects />} />
+      <Route path="sales/pipeline" element={<SalesOpportunities />} />
+      <Route path="sales/connectors" element={<SalesConnectors />} />
       <Route path="costs" element={<Costs />} />
       <Route path="activity" element={<Activity />} />
       <Route path="inbox" element={<InboxRootRedirect />} />
