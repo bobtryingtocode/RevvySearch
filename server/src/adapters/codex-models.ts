@@ -1,28 +1,15 @@
 import type { AdapterModel } from "./types.js";
 import { models as codexFallbackModels } from "@paperclipai/adapter-codex-local";
 import { readConfigFile } from "../config-file.js";
+import { fingerprint, dedupeModels } from "./model-utils.js";
 
 const OPENAI_MODELS_ENDPOINT = "https://api.openai.com/v1/models";
 const OPENAI_MODELS_TIMEOUT_MS = 5000;
 const OPENAI_MODELS_CACHE_TTL_MS = 60_000;
 
+const fallback = dedupeModels(codexFallbackModels);
+
 let cached: { keyFingerprint: string; expiresAt: number; models: AdapterModel[] } | null = null;
-
-function fingerprint(apiKey: string): string {
-  return `${apiKey.length}:${apiKey.slice(-6)}`;
-}
-
-function dedupeModels(models: AdapterModel[]): AdapterModel[] {
-  const seen = new Set<string>();
-  const deduped: AdapterModel[] = [];
-  for (const model of models) {
-    const id = model.id.trim();
-    if (!id || seen.has(id)) continue;
-    seen.add(id);
-    deduped.push({ id, label: model.label.trim() || id });
-  }
-  return deduped;
-}
 
 function mergedWithFallback(models: AdapterModel[]): AdapterModel[] {
   return dedupeModels([
@@ -62,7 +49,7 @@ async function fetchOpenAiModels(apiKey: string): Promise<AdapterModel[]> {
       if (typeof id !== "string" || id.trim().length === 0) continue;
       models.push({ id, label: id });
     }
-    return dedupeModels(models);
+    return models;
   } catch {
     return [];
   } finally {
@@ -72,7 +59,6 @@ async function fetchOpenAiModels(apiKey: string): Promise<AdapterModel[]> {
 
 export async function listCodexModels(): Promise<AdapterModel[]> {
   const apiKey = resolveOpenAiApiKey();
-  const fallback = dedupeModels(codexFallbackModels);
   if (!apiKey) return fallback;
 
   const now = Date.now();
