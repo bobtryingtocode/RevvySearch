@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import type { Agent, Issue, LiveEvent } from "@paperclipai/shared";
 import { authApi } from "../api/auth";
@@ -6,6 +6,18 @@ import { useCompany } from "./CompanyContext";
 import type { ToastInput } from "./ToastContext";
 import { useToast } from "./ToastContext";
 import { queryKeys } from "../lib/queryKeys";
+
+interface LiveUpdatesContextValue {
+  isConnected: boolean;
+}
+
+const LiveUpdatesContext = createContext<LiveUpdatesContextValue>({
+  isConnected: false,
+});
+
+export function useLiveUpdates() {
+  return useContext(LiveUpdatesContext);
+}
 
 const TOAST_COOLDOWN_WINDOW_MS = 10_000;
 const TOAST_COOLDOWN_MAX = 3;
@@ -515,12 +527,14 @@ export function LiveUpdatesProvider({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient();
   const { pushToast } = useToast();
   const gateRef = useRef<ToastGate>({ cooldownHits: new Map(), suppressUntil: 0 });
+  const [wsConnected, setWsConnected] = useState(false);
   const { data: session } = useQuery({
     queryKey: queryKeys.auth.session,
     queryFn: () => authApi.getSession(),
     retry: false,
   });
   const currentUserId = session?.user?.id ?? session?.session?.userId ?? null;
+
 
   useEffect(() => {
     if (!selectedCompanyId) return;
@@ -558,6 +572,7 @@ export function LiveUpdatesProvider({ children }: { children: ReactNode }) {
           gateRef.current.suppressUntil = Date.now() + RECONNECT_SUPPRESS_MS;
         }
         reconnectAttempt = 0;
+        setWsConnected(true);
       };
 
       socket.onmessage = (message) => {
@@ -580,6 +595,7 @@ export function LiveUpdatesProvider({ children }: { children: ReactNode }) {
       };
 
       socket.onclose = () => {
+        setWsConnected(false);
         if (closed) return;
         scheduleReconnect();
       };
@@ -589,6 +605,7 @@ export function LiveUpdatesProvider({ children }: { children: ReactNode }) {
 
     return () => {
       closed = true;
+      setWsConnected(false);
       clearReconnect();
       if (socket) {
         socket.onopen = null;
@@ -600,5 +617,14 @@ export function LiveUpdatesProvider({ children }: { children: ReactNode }) {
     };
   }, [queryClient, selectedCompanyId, pushToast, currentUserId]);
 
-  return <>{children}</>;
+  const contextValue = useMemo<LiveUpdatesContextValue>(
+    () => ({ isConnected: wsConnected }),
+    [wsConnected],
+  );
+
+  return (
+    <LiveUpdatesContext.Provider value={contextValue}>
+      {children}
+    </LiveUpdatesContext.Provider>
+  );
 }
