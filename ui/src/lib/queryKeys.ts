@@ -120,6 +120,15 @@ export const queryKeys = {
   skills: {
     available: ["skills", "available"] as const,
   },
+  sales: {
+    dashboard: (companyId: string) => ["sales", "dashboard", companyId] as const,
+    accounts: (companyId: string, search?: string) => ["sales", "accounts", companyId, search] as const,
+    prospects: (companyId: string, filter?: string) => ["sales", "prospects", companyId, filter] as const,
+    opportunities: (companyId: string) => ["sales", "opportunities", companyId] as const,
+    pipeline: (companyId: string) => ["sales", "pipeline", companyId] as const,
+    connectors: (companyId: string) => ["sales", "connectors", companyId] as const,
+    agentDefinitions: ["sales", "agent-definitions"] as const,
+  },
   plugins: {
     all: ["plugins"] as const,
     examples: ["plugins", "examples"] as const,

@@ -10,6 +10,10 @@ import {
   Network,
   Boxes,
   Settings,
+  TrendingUp,
+  Users,
+  Building2,
+  Plug,
 } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { SidebarSection } from "./SidebarSection";
@@ -104,6 +108,14 @@ export function Sidebar() {
         <SidebarProjects />
 
         <SidebarAgents />
+
+        <SidebarSection label="Sales Intelligence">
+          <SidebarNavItem to="/sales" label="Dashboard" icon={TrendingUp} />
+          <SidebarNavItem to="/sales/accounts" label="Accounts" icon={Building2} />
+          <SidebarNavItem to="/sales/prospects" label="Prospects" icon={Users} />
+          <SidebarNavItem to="/sales/pipeline" label="Pipeline" icon={TrendingUp} />
+          <SidebarNavItem to="/sales/connectors" label="Connectors" icon={Plug} />
+        </SidebarSection>
 
         <SidebarSection label="Company">
           <SidebarNavItem to="/org" label="Org" icon={Network} />
