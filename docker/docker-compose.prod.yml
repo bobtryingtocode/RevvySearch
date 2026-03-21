@@ -1,0 +1,165 @@
+###############################################################################
+# RevvySearch Production Stack
+#
+# Full deployment with Postgres, app server, MCP sidecars, and Nginx gateway.
+#
+# Usage:
+#   cp .env.example .env  # fill in your keys
+#   docker-compose -f docker/docker-compose.prod.yml up -d
+#
+# Requirements:
+#   - Domain pointed to this VPS
+#   - SSL certificate (Let's Encrypt via certbot)
+#   - Stripe keys (sk_live_...) and webhook secret
+#   - OAuth client IDs for Salesforce/Gmail/HubSpot
+###############################################################################
+
+services:
+  # ── Database ───────────────────────────────────────────────────────────────
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: revvy
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+      POSTGRES_DB: revvysearch
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U revvy"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+  # ── Main Application ──────────────────────────────────────────────────────
+  revvy-app:
+    build:
+      context: ..
+      dockerfile: Dockerfile
+    environment:
+      - NODE_ENV=production
+      - DATABASE_URL=postgres://revvy:${DB_PASSWORD}@db:5432/revvysearch
+      - DEPLOYMENT_MODE=authenticated
+      # Auth
+      - BETTER_AUTH_SECRET=${BETTER_AUTH_SECRET}
+      # Stripe
+      - STRIPE_SECRET_KEY=${STRIPE_SECRET_KEY}
+      - STRIPE_WEBHOOK_SECRET=${STRIPE_WEBHOOK_SECRET}
+      - STRIPE_PRO_PRICE_ID=${STRIPE_PRO_PRICE_ID}
+      - STRIPE_ENTERPRISE_PRICE_ID=${STRIPE_ENTERPRISE_PRICE_ID}
+      # OAuth Client Credentials
+      - SALESFORCE_CLIENT_ID=${SALESFORCE_CLIENT_ID}
+      - SALESFORCE_CLIENT_SECRET=${SALESFORCE_CLIENT_SECRET}
+      - HUBSPOT_CLIENT_ID=${HUBSPOT_CLIENT_ID}
+      - HUBSPOT_CLIENT_SECRET=${HUBSPOT_CLIENT_SECRET}
+      - GOOGLE_CLIENT_ID=${GOOGLE_CLIENT_ID}
+      - GOOGLE_CLIENT_SECRET=${GOOGLE_CLIENT_SECRET}
+      # MCP Sidecar URLs (internal Docker network)
+      - MCP_SALESFORCE_URL=http://mcp-salesforce:4001/sse
+      - MCP_HUBSPOT_URL=http://mcp-hubspot:4002/sse
+      - MCP_APOLLO_URL=http://mcp-apollo:4003/sse
+      - MCP_GMAIL_URL=http://mcp-gmail:4004/sse
+      - MCP_BRAVE_SEARCH_URL=http://mcp-brave-search:4005/sse
+    ports:
+      - "3000:3000"
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: unless-stopped
+
+  # ── MCP Connector Sidecars ────────────────────────────────────────────────
+  mcp-salesforce:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile.sidecar
+    environment:
+      - SERVER_TYPE=salesforce
+      - MCP_COMMAND=npx
+      - MCP_ARGS=-y,@salesforce/mcp
+      - SIDECAR_PORT=4001
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://localhost:4001/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    restart: unless-stopped
+
+  mcp-hubspot:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile.sidecar
+    environment:
+      - SERVER_TYPE=hubspot
+      - MCP_COMMAND=npx
+      - MCP_ARGS=-y,@hubspot/mcp-server
+      - SIDECAR_PORT=4002
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://localhost:4002/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    restart: unless-stopped
+
+  mcp-apollo:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile.sidecar
+    environment:
+      - SERVER_TYPE=apollo
+      - MCP_COMMAND=npx
+      - MCP_ARGS=-y,apollo-mcp-server
+      - SIDECAR_PORT=4003
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://localhost:4003/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    restart: unless-stopped
+
+  mcp-gmail:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile.sidecar
+    environment:
+      - SERVER_TYPE=gmail
+      - MCP_COMMAND=npx
+      - MCP_ARGS=-y,gmail-mcp-server
+      - SIDECAR_PORT=4004
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://localhost:4004/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    restart: unless-stopped
+
+  mcp-brave-search:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile.sidecar
+    environment:
+      - SERVER_TYPE=brave_search
+      - MCP_COMMAND=npx
+      - MCP_ARGS=-y,@anthropic/mcp-server-brave-search
+      - SIDECAR_PORT=4005
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://localhost:4005/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    restart: unless-stopped
+
+  # ── Reverse Proxy ─────────────────────────────────────────────────────────
+  nginx:
+    image: nginx:alpine
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./nginx.conf:/etc/nginx/nginx.conf:ro
+      - /etc/letsencrypt:/etc/letsencrypt:ro
+    depends_on:
+      - revvy-app
+    restart: unless-stopped
+
+volumes:
+  pgdata:

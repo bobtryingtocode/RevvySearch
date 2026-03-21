@@ -44,6 +44,8 @@ import { SalesAccounts } from "./pages/SalesAccounts";
 import { SalesProspects } from "./pages/SalesProspects";
 import { SalesOpportunities } from "./pages/SalesOpportunities";
 import { SalesConnectors } from "./pages/SalesConnectors";
+import { Settings } from "./pages/Settings";
+import { TerritoryManager } from "./pages/TerritoryManager";
 import { queryKeys } from "./lib/queryKeys";
 import { useCompany } from "./context/CompanyContext";
 import { useDialog } from "./context/DialogContext";
@@ -167,6 +169,9 @@ function boardRoutes() {
       <Route path="sales/prospects" element={<SalesProspects />} />
       <Route path="sales/pipeline" element={<SalesOpportunities />} />
       <Route path="sales/connectors" element={<SalesConnectors />} />
+      <Route path="sales/territories" element={<TerritoryManager />} />
+      <Route path="settings/billing" element={<Settings />} />
+      <Route path="settings/connections" element={<Settings />} />
       <Route path="costs" element={<Costs />} />
       <Route path="activity" element={<Activity />} />
       <Route path="inbox" element={<InboxRootRedirect />} />

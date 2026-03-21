@@ -5,6 +5,8 @@ import type { SalesAgentType, McpConnectorCategory } from "@paperclipai/shared";
 import { McpClient } from "./client.js";
 import { mcpSessionRegistry } from "./registry.js";
 import { CONNECTOR_SPECS } from "./connectors/index.js";
+import { TransportFactory } from "./transport-factory.js";
+import { credentialResolver } from "./credential-resolver.js";
 import type { McpConnectionConfig, McpHealthCheckResult, McpSessionInfo } from "./types.js";
 import { logger } from "../middleware/logger.js";
 
@@ -27,10 +29,15 @@ const AGENT_CONNECTOR_REQUIREMENTS: Record<SalesAgentType, McpConnectorCategory[
 };
 
 export function connectorManager(db: Db) {
+  const credentials = credentialResolver(db);
+
   return {
     /**
      * Load and connect the MCP servers needed for a specific agent type.
      * Respects the MAX_CONNECTIONS_PER_SESSION limit.
+     *
+     * Uses TransportFactory for environment-aware transport selection
+     * and CredentialResolver for per-tenant secret injection.
      */
     async loadForAgent(
       companyId: string,
@@ -77,19 +84,38 @@ export function connectorManager(db: Db) {
           continue;
         }
 
-        // Resolve connection config
+        // Resolve connection config and credentials
         const config = connector.connectionConfig as McpConnectionConfig;
         const spec = CONNECTOR_SPECS[connector.serverType];
 
-        const client = new McpClient(
-          connector.id,
-          connector.transport as "stdio" | "sse" | "streamable-http",
+        // Resolve per-tenant credentials from secret vault
+        const creds = await credentials.resolve(companyId, connector.serverType, spec);
+
+        // Let TransportFactory decide the optimal transport
+        const resolvedTransport = TransportFactory.resolveTransport(
+          connector.serverType,
+          spec,
           {
             command: config.command ?? spec?.defaultCommand,
             args: config.args ?? spec?.defaultArgs,
             url: config.url ?? spec?.defaultUrl,
-            env: config.env,
+            env: { ...(config.env ?? {}), ...creds.env },
           },
+          connector.transport as "stdio" | "sse" | "streamable-http",
+        );
+
+        const client = new McpClient(
+          connector.id,
+          connector.serverType,
+          resolvedTransport,
+          {
+            command: config.command ?? spec?.defaultCommand,
+            args: config.args ?? spec?.defaultArgs,
+            url: config.url ?? spec?.defaultUrl,
+            env: { ...(config.env ?? {}), ...creds.env },
+          },
+          spec,
+          creds,
         );
 
         try {
@@ -101,7 +127,7 @@ export function connectorManager(db: Db) {
             companyId,
             serverType: connector.serverType,
             category: connector.category as McpConnectorCategory,
-            transport: connector.transport as "stdio" | "sse" | "streamable-http",
+            transport: resolvedTransport,
             tools: client.tools,
             resources: client.resources,
             status: "connected",
@@ -146,15 +172,32 @@ export function connectorManager(db: Db) {
 
       const config = connector.connectionConfig as McpConnectionConfig;
       const spec = CONNECTOR_SPECS[connector.serverType];
-      const client = new McpClient(
-        connectorId,
-        connector.transport as "stdio" | "sse" | "streamable-http",
+      const creds = await credentials.resolve(companyId, connector.serverType, spec);
+
+      const resolvedTransport = TransportFactory.resolveTransport(
+        connector.serverType,
+        spec,
         {
           command: config.command ?? spec?.defaultCommand,
           args: config.args ?? spec?.defaultArgs,
           url: config.url ?? spec?.defaultUrl,
-          env: config.env,
+          env: { ...(config.env ?? {}), ...creds.env },
         },
+        connector.transport as "stdio" | "sse" | "streamable-http",
+      );
+
+      const client = new McpClient(
+        connectorId,
+        connector.serverType,
+        resolvedTransport,
+        {
+          command: config.command ?? spec?.defaultCommand,
+          args: config.args ?? spec?.defaultArgs,
+          url: config.url ?? spec?.defaultUrl,
+          env: { ...(config.env ?? {}), ...creds.env },
+        },
+        spec,
+        creds,
       );
 
       try {
@@ -216,6 +259,15 @@ export function connectorManager(db: Db) {
      */
     getRequiredCategories(agentType: SalesAgentType): McpConnectorCategory[] {
       return AGENT_CONNECTOR_REQUIREMENTS[agentType] ?? [];
+    },
+
+    /**
+     * Check credential readiness for a connector.
+     */
+    async checkCredentials(companyId: string, serverType: string) {
+      const spec = CONNECTOR_SPECS[serverType];
+      if (!spec) return { complete: true, missing: [] };
+      return credentials.hasRequiredCredentials(companyId, spec);
     },
   };
 }

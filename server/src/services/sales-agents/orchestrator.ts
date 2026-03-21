@@ -5,6 +5,8 @@ import type { SalesAgentType } from "@paperclipai/shared";
 import { connectorManager } from "../../mcp/connector-manager.js";
 import { McpToolProxy } from "../../mcp/tool-proxy.js";
 import { SALES_AGENT_DEFINITIONS } from "./definitions.js";
+import { territoryGuard } from "./territory-guard.js";
+import { scoringEngine } from "./scoring-engine.js";
 import type { SalesAgentRunInput, SalesAgentRunOutput } from "./types.js";
 import { logger } from "../../middleware/logger.js";
 
@@ -17,6 +19,8 @@ import { logger } from "../../middleware/logger.js";
  */
 export function salesOrchestrator(db: Db) {
   const mcpManager = connectorManager(db);
+  const territories = territoryGuard(db);
+  const scoring = scoringEngine(db);
 
   return {
     /**
@@ -60,10 +64,13 @@ export function salesOrchestrator(db: Db) {
         const toolProxy = new McpToolProxy(input.companyId);
         const availableTools = toolProxy.getAvailableTools();
 
+        // Inject territory constraints into the agent's system prompt
+        const territoryInstructions = await territories.getTerritoryInstructions(input.companyId);
+
         // Build the agent execution context
         const executionContext = {
           agentType: input.agentType,
-          systemPrompt: definition.systemPrompt,
+          systemPrompt: definition.systemPrompt + "\n\n" + territoryInstructions,
           availableTools: availableTools.map((t) => ({
             name: t.name,
             description: t.description,

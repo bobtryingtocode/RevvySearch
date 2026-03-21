@@ -4,7 +4,7 @@ export const salesforceMcpSpec: McpConnectorSpec = {
   serverType: "salesforce",
   displayName: "Salesforce CRM",
   category: "crm",
-  supportedTransports: ["stdio"],
+  supportedTransports: ["stdio", "sse", "streamable-http"],
   defaultTransport: "stdio",
   requiredSecrets: ["SALESFORCE_ACCESS_TOKEN", "SALESFORCE_INSTANCE_URL"],
   defaultCommand: "npx",
@@ -12,5 +12,6 @@ export const salesforceMcpSpec: McpConnectorSpec = {
   description:
     "Connect to Salesforce CRM via the official Salesforce DX MCP Server. " +
     "Provides tools for querying accounts, contacts, opportunities, and custom objects via SOQL. " +
-    "Supports read and write operations.",
+    "Supports read and write operations. " +
+    "In production, use SSE or streamable-http transport for multi-tenant scaling.",
 };

@@ -59,3 +59,5 @@ export { salesWhitespaceAnalyses } from "./sales_whitespace_analyses.js";
 export { salesChangeEvents } from "./sales_change_events.js";
 export { salesAgentRuns } from "./sales_agent_runs.js";
 export { mcpConnectors } from "./mcp_connectors.js";
+export { subscriptions, userCredentials } from "./subscriptions.js";
+export { salesTerritories } from "./sales_territories.js";

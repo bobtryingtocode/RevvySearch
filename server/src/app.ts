@@ -35,6 +35,11 @@ import { salesOpportunityRoutes } from "./routes/sales-opportunities.js";
 import { salesDashboardRoutes } from "./routes/sales-dashboard.js";
 import { salesAgentRoutes } from "./routes/sales-agents.js";
 import { mcpConnectorRoutes } from "./routes/mcp-connectors.js";
+import { billingRoutes } from "./routes/billing.js";
+import { stripeWebhookRoutes } from "./routes/stripe-webhook.js";
+import { oauthConnectRoutes } from "./routes/oauth-connect.js";
+import { adminRoutes } from "./routes/admin.js";
+import { salesTerritoryRoutes } from "./routes/sales-territories.js";
 import { applyUiBranding } from "./ui-branding.js";
 import { logger } from "./middleware/logger.js";
 import { DEFAULT_LOCAL_PLUGIN_DIR, pluginLoader } from "./services/plugin-loader.js";
@@ -164,6 +169,12 @@ export async function createApp(
   api.use(salesDashboardRoutes(db));
   api.use(salesAgentRoutes(db));
   api.use(mcpConnectorRoutes(db));
+  // SaaS billing, OAuth, and admin routes
+  api.use(billingRoutes(db));
+  api.use(stripeWebhookRoutes(db));
+  api.use(oauthConnectRoutes(db));
+  api.use(adminRoutes(db));
+  api.use(salesTerritoryRoutes(db));
   const hostServicesDisposers = new Map<string, () => void>();
   const workerManager = createPluginWorkerManager();
   const pluginRegistry = pluginRegistryService(db);

@@ -1,0 +1,127 @@
+###############################################################################
+# MCP Connector Mesh — Docker Compose
+#
+# Each MCP server type runs as an isolated sidecar service.
+# The main app connects to these via SSE transport.
+#
+# Usage:
+#   docker-compose -f docker/docker-compose.mcp.yml up
+#
+# Each sidecar:
+#   - Wraps a stdio MCP server as an SSE endpoint
+#   - Accepts per-tenant credentials via Authorization header
+#   - Exposes /health for liveness probes
+#
+# The main app sets MCP_<TYPE>_URL env vars to point to these services.
+###############################################################################
+
+services:
+  # ── Salesforce MCP Sidecar ─────────────────────────────────────────────────
+  mcp-salesforce:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile.sidecar
+    environment:
+      - SERVER_TYPE=salesforce
+      - MCP_COMMAND=npx
+      - MCP_ARGS=-y,@salesforce/mcp
+      - SIDECAR_PORT=4001
+    ports:
+      - "4001:4001"
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:4001/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    restart: unless-stopped
+
+  # ── HubSpot MCP Sidecar ───────────────────────────────────────────────────
+  mcp-hubspot:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile.sidecar
+    environment:
+      - SERVER_TYPE=hubspot
+      - MCP_COMMAND=npx
+      - MCP_ARGS=-y,@hubspot/mcp-server
+      - SIDECAR_PORT=4002
+    ports:
+      - "4002:4002"
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:4002/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    restart: unless-stopped
+
+  # ── Apollo Enrichment MCP Sidecar ──────────────────────────────────────────
+  mcp-apollo:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile.sidecar
+    environment:
+      - SERVER_TYPE=apollo
+      - MCP_COMMAND=npx
+      - MCP_ARGS=-y,apollo-mcp-server
+      - SIDECAR_PORT=4003
+    ports:
+      - "4003:4003"
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:4003/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    restart: unless-stopped
+
+  # ── Gmail MCP Sidecar ─────────────────────────────────────────────────────
+  mcp-gmail:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile.sidecar
+    environment:
+      - SERVER_TYPE=gmail
+      - MCP_COMMAND=npx
+      - MCP_ARGS=-y,gmail-mcp-server
+      - SIDECAR_PORT=4004
+    ports:
+      - "4004:4004"
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:4004/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    restart: unless-stopped
+
+  # ── Brave Search MCP Sidecar ───────────────────────────────────────────────
+  mcp-brave-search:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile.sidecar
+    environment:
+      - SERVER_TYPE=brave_search
+      - MCP_COMMAND=npx
+      - MCP_ARGS=-y,@anthropic/mcp-server-brave-search
+      - SIDECAR_PORT=4005
+    ports:
+      - "4005:4005"
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:4005/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    restart: unless-stopped
+
+  # ── Mock Salesforce (Development) ──────────────────────────────────────────
+  mock-salesforce:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile.mock-salesforce
+    ports:
+      - "3001:3001"
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:3001/health"]
+      interval: 15s
+      timeout: 3s
+      retries: 3
+    profiles:
+      - dev

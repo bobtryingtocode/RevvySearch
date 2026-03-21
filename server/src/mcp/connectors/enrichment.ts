@@ -4,7 +4,7 @@ export const enrichmentMcpSpec: McpConnectorSpec = {
   serverType: "apollo",
   displayName: "Apollo.io Enrichment",
   category: "enrichment",
-  supportedTransports: ["stdio"],
+  supportedTransports: ["stdio", "sse"],
   defaultTransport: "stdio",
   requiredSecrets: ["APOLLO_API_KEY"],
   defaultCommand: "npx",

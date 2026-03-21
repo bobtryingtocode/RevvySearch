@@ -69,6 +69,12 @@ export interface McpConnectorSpec {
   defaultArgs?: string[];
   defaultUrl?: string;
   description: string;
+  /**
+   * If true, this connector runs as a shared multi-tenant sidecar service.
+   * Credentials are injected per-request via headers rather than at startup.
+   * Set to true for SSE/streamable-http connectors in production deployments.
+   */
+  isShared?: boolean;
 }
 
 // ─── Health Check ────────────────────────────────────────────────────────────

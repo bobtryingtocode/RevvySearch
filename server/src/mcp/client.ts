@@ -1,6 +1,7 @@
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
-import { SSEClientTransport } from "@modelcontextprotocol/sdk/client/sse.js";
+import type { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
+import type { SSEClientTransport } from "@modelcontextprotocol/sdk/client/sse.js";
+import type { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { logger } from "../middleware/logger.js";
 import type {
   McpConnectionConfig,
@@ -8,16 +9,26 @@ import type {
   McpToolResult,
   McpResourceDefinition,
   McpSessionInfo,
+  McpConnectorSpec,
 } from "./types.js";
 import type { McpConnectorTransport } from "@paperclipai/shared";
+import { TransportFactory } from "./transport-factory.js";
+import type { ResolvedCredentials } from "./credential-resolver.js";
+
+type AnyTransport = StdioClientTransport | SSEClientTransport | StreamableHTTPClientTransport;
 
 /**
  * Wraps the MCP SDK Client to provide a managed connection lifecycle
  * for a single MCP server instance.
+ *
+ * Now delegates transport creation to TransportFactory for:
+ *   - Environment-aware transport selection (dev → stdio/mock SSE, prod → SSE/HTTP)
+ *   - Per-tenant credential injection
+ *   - Dev-mode mock server routing
  */
 export class McpClient {
   private client: Client | null = null;
-  private transport: StdioClientTransport | SSEClientTransport | null = null;
+  private transport: AnyTransport | null = null;
   private _tools: McpToolDefinition[] = [];
   private _resources: McpResourceDefinition[] = [];
   private _status: McpSessionInfo["status"] = "disconnected";
@@ -25,8 +36,11 @@ export class McpClient {
 
   constructor(
     private readonly connectorId: string,
+    private readonly serverType: string,
     private readonly transportType: McpConnectorTransport,
     private readonly config: McpConnectionConfig,
+    private readonly spec?: McpConnectorSpec,
+    private readonly credentials?: ResolvedCredentials,
   ) {}
 
   get tools(): McpToolDefinition[] {
@@ -55,24 +69,13 @@ export class McpClient {
         { capabilities: {} },
       );
 
-      if (this.transportType === "stdio") {
-        if (!this.config.command) {
-          throw new Error("stdio transport requires a command");
-        }
-        this.transport = new StdioClientTransport({
-          command: this.config.command,
-          args: this.config.args ?? [],
-          env: { ...process.env, ...(this.config.env ?? {}) } as Record<string, string>,
-        });
-      } else if (this.transportType === "sse") {
-        if (!this.config.url) {
-          throw new Error("SSE transport requires a URL");
-        }
-        this.transport = new SSEClientTransport(new URL(this.config.url));
-      } else {
-        throw new Error(`Unsupported transport: ${this.transportType}`);
-      }
-
+      this.transport = TransportFactory.createTransport(
+        this.serverType,
+        this.transportType,
+        this.config,
+        this.spec,
+        this.credentials,
+      );
       await this.client.connect(this.transport);
       this._status = "connected";
       this._connectedAt = new Date();
@@ -103,12 +106,21 @@ export class McpClient {
       }
 
       logger.info(
-        { connectorId: this.connectorId, tools: this._tools.length, resources: this._resources.length },
+        {
+          connectorId: this.connectorId,
+          serverType: this.serverType,
+          transport: this.transportType,
+          tools: this._tools.length,
+          resources: this._resources.length,
+        },
         "MCP client connected",
       );
     } catch (err) {
       this._status = "error";
-      logger.error({ connectorId: this.connectorId, err }, "MCP client connection failed");
+      logger.error(
+        { connectorId: this.connectorId, serverType: this.serverType, transport: this.transportType, err },
+        "MCP client connection failed",
+      );
       throw err;
     }
   }

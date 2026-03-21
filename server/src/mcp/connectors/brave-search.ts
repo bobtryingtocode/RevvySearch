@@ -4,7 +4,7 @@ export const braveSearchMcpSpec: McpConnectorSpec = {
   serverType: "brave_search",
   displayName: "Brave Search",
   category: "signals",
-  supportedTransports: ["stdio"],
+  supportedTransports: ["stdio", "sse"],
   defaultTransport: "stdio",
   requiredSecrets: ["BRAVE_API_KEY"],
   defaultCommand: "npx",

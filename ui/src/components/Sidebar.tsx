@@ -14,6 +14,9 @@ import {
   Users,
   Building2,
   Plug,
+  Map,
+  CreditCard,
+  Shield,
 } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { SidebarSection } from "./SidebarSection";
@@ -115,6 +118,7 @@ export function Sidebar() {
           <SidebarNavItem to="/sales/prospects" label="Prospects" icon={Users} />
           <SidebarNavItem to="/sales/pipeline" label="Pipeline" icon={TrendingUp} />
           <SidebarNavItem to="/sales/connectors" label="Connectors" icon={Plug} />
+          <SidebarNavItem to="/sales/territories" label="Territories" icon={Map} />
         </SidebarSection>
 
         <SidebarSection label="Company">

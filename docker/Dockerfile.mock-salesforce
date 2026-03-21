@@ -1,0 +1,14 @@
+FROM node:20-alpine
+
+WORKDIR /app
+
+RUN npm install -g tsx
+
+COPY server/src/mcp/testing/mock-salesforce-sse.ts ./mock-salesforce-sse.ts
+COPY package.json ./
+
+RUN npm install express zod @modelcontextprotocol/sdk
+
+EXPOSE 3001
+
+CMD ["tsx", "mock-salesforce-sse.ts"]

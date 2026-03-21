@@ -1,0 +1,16 @@
+FROM node:20-alpine
+
+WORKDIR /app
+
+# Install tsx for running TypeScript directly
+RUN npm install -g tsx
+
+# Copy sidecar script and dependencies
+COPY scripts/mcp-sidecar.ts ./sidecar.ts
+COPY package.json ./
+
+RUN npm install express
+
+EXPOSE ${SIDECAR_PORT:-4001}
+
+CMD ["tsx", "sidecar.ts"]

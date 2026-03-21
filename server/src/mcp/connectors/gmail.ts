@@ -4,7 +4,7 @@ export const gmailMcpSpec: McpConnectorSpec = {
   serverType: "gmail",
   displayName: "Gmail",
   category: "communication",
-  supportedTransports: ["stdio"],
+  supportedTransports: ["stdio", "sse"],
   defaultTransport: "stdio",
   requiredSecrets: ["GMAIL_OAUTH_TOKEN"],
   defaultCommand: "npx",

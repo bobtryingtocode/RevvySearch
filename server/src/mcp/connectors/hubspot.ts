@@ -4,7 +4,7 @@ export const hubspotMcpSpec: McpConnectorSpec = {
   serverType: "hubspot",
   displayName: "HubSpot CRM",
   category: "crm",
-  supportedTransports: ["stdio"],
+  supportedTransports: ["stdio", "sse"],
   defaultTransport: "stdio",
   requiredSecrets: ["HUBSPOT_ACCESS_TOKEN"],
   defaultCommand: "npx",

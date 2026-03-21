@@ -1,20 +1,22 @@
 import { Router } from "express";
 import type { Db } from "@paperclipai/db";
 import { salesOrchestrator } from "../services/sales-agents/orchestrator.js";
+import { subscriptionGuard } from "../middleware/subscription-guard.js";
 import { assertCompanyAccess } from "./authz.js";
 import type { SalesAgentType } from "@paperclipai/shared";
 
 export function salesAgentRoutes(db: Db) {
   const router = Router();
   const orchestrator = salesOrchestrator(db);
+  const guard = subscriptionGuard(db);
 
   /** Get all sales agent definitions (static metadata). */
   router.get("/sales/agent-definitions", async (_req, res) => {
     res.json(orchestrator.getDefinitions());
   });
 
-  /** Trigger a single agent run. */
-  router.post("/companies/:companyId/sales/agents/run", async (req, res) => {
+  /** Trigger a single agent run. Protected by subscription guard. */
+  router.post("/companies/:companyId/sales/agents/run", guard, async (req, res) => {
     const companyId = req.params.companyId as string;
     assertCompanyAccess(req, companyId);
     const { agentType, params, accountIds, query } = req.body as {
@@ -34,8 +36,8 @@ export function salesAgentRoutes(db: Db) {
     res.json(result);
   });
 
-  /** Trigger a sequential chain of agents. */
-  router.post("/companies/:companyId/sales/agents/chain", async (req, res) => {
+  /** Trigger a sequential chain of agents. Protected by subscription guard. */
+  router.post("/companies/:companyId/sales/agents/chain", guard, async (req, res) => {
     const companyId = req.params.companyId as string;
     assertCompanyAccess(req, companyId);
     const { chain, params } = req.body as {
@@ -46,8 +48,8 @@ export function salesAgentRoutes(db: Db) {
     res.json(results);
   });
 
-  /** Trigger a parallel fan-out of agents. */
-  router.post("/companies/:companyId/sales/agents/fan-out", async (req, res) => {
+  /** Trigger a parallel fan-out of agents. Protected by subscription guard. */
+  router.post("/companies/:companyId/sales/agents/fan-out", guard, async (req, res) => {
     const companyId = req.params.companyId as string;
     assertCompanyAccess(req, companyId);
     const { agentTypes, params } = req.body as {
@@ -58,8 +60,8 @@ export function salesAgentRoutes(db: Db) {
     res.json(results);
   });
 
-  /** On-demand query routed to the best agent. */
-  router.post("/companies/:companyId/sales/agents/query", async (req, res) => {
+  /** On-demand query routed to the best agent. Protected by subscription guard. */
+  router.post("/companies/:companyId/sales/agents/query", guard, async (req, res) => {
     const companyId = req.params.companyId as string;
     assertCompanyAccess(req, companyId);
     const { query, agentType } = req.body as { query: string; agentType?: SalesAgentType };
@@ -67,8 +69,8 @@ export function salesAgentRoutes(db: Db) {
     res.json(result);
   });
 
-  /** Trigger a full territory sweep. */
-  router.post("/companies/:companyId/sales/agents/sweep", async (req, res) => {
+  /** Trigger a full territory sweep. Protected by subscription guard. */
+  router.post("/companies/:companyId/sales/agents/sweep", guard, async (req, res) => {
     const companyId = req.params.companyId as string;
     assertCompanyAccess(req, companyId);
     const results = await orchestrator.runScheduledSweep(companyId);
